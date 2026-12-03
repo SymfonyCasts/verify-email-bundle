@@ -63,7 +63,7 @@ final class VerifyEmailLifetimeConfigTest extends TestCase
 
     /**
      * The "lifetime" config is the expiration the signer enforces too, since the signer embeds it
-     * in the URIs it signs (symfony/http-foundation 7.4+): it has to be the same instant "expires"
+     * in the URIs it signs (symfony/http-foundation 7.3+): it has to be the same instant "expires"
      * carries, or a link would fall short of (or outlive) the lifetime the bundle reports.
      */
     public function testLifetimeConfiguredInUserlandIsPassedToTheSigner(): void
