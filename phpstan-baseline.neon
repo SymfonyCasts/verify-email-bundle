@@ -191,11 +191,6 @@ parameters:
 			path: tests/UnitTests/VerifyEmailHelperTest.php
 
 		-
-			message: "#^Property SymfonyCasts\\\\Bundle\\\\VerifyEmail\\\\Tests\\\\UnitTests\\\\VerifyEmailHelperTest\\:\\:\\$mockSigner has no type specified\\.$#"
-			count: 1
-			path: tests/UnitTests/VerifyEmailHelperTest.php
-
-		-
 			message: "#^Property SymfonyCasts\\\\Bundle\\\\VerifyEmail\\\\Tests\\\\UnitTests\\\\VerifyEmailHelperTest\\:\\:\\$tokenGenerator has no type specified\\.$#"
 			count: 1
 			path: tests/UnitTests/VerifyEmailHelperTest.php

@@ -9,6 +9,7 @@
 
 namespace SymfonyCasts\Bundle\VerifyEmail\Tests\UnitTests;
 
+use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Bridge\PhpUnit\ClockMock;
 use Symfony\Component\HttpFoundation\Exception\ExpiredSignedUriException;
@@ -35,7 +36,7 @@ use SymfonyCasts\Bundle\VerifyEmail\VerifyEmailHelperInterface;
 final class VerifyEmailHelperTest extends TestCase
 {
     private $mockRouter;
-    private $mockSigner;
+    private MockObject $mockSigner;
     private $mockQueryUtility;
     private $tokenGenerator;
 
