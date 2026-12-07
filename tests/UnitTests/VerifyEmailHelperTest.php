@@ -9,8 +9,11 @@
 
 namespace SymfonyCasts\Bundle\VerifyEmail\Tests\UnitTests;
 
+use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Bridge\PhpUnit\ClockMock;
+use Symfony\Component\HttpFoundation\Exception\ExpiredSignedUriException;
+use Symfony\Component\HttpFoundation\Exception\UnverifiedSignedUriException;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\UriSigner;
 use Symfony\Component\HttpKernel\UriSigner as LegacyUriSigner;
@@ -33,7 +36,7 @@ use SymfonyCasts\Bundle\VerifyEmail\VerifyEmailHelperInterface;
 final class VerifyEmailHelperTest extends TestCase
 {
     private $mockRouter;
-    private $mockSigner;
+    private MockObject $mockSigner;
     private $mockQueryUtility;
     private $tokenGenerator;
 
@@ -76,10 +79,17 @@ final class VerifyEmailHelperTest extends TestCase
             ->willReturn(\sprintf('/verify?expires=%s&token=hashedToken', $expires))
         ;
 
+        $expectedSignArgs = [\sprintf('/verify?expires=%s&token=hashedToken', $expires)];
+
+        if (method_exists($this->mockSigner, 'verify')) {
+            // signers that can tell an expired link from a tampered one receive the expiry
+            $expectedSignArgs[] = $expires;
+        }
+
         $this->mockSigner
             ->expects($this->once())
             ->method('sign')
-            ->with(\sprintf('/verify?expires=%s&token=hashedToken', $expires))
+            ->with(...$expectedSignArgs)
             ->willReturn($expectedSignedUrl)
         ;
 
@@ -131,10 +141,17 @@ final class VerifyEmailHelperTest extends TestCase
             ->willReturn(\sprintf('/verify?expires=%s&token=hashedToken', $expires))
         ;
 
+        $expectedSignArgs = [\sprintf('/verify?expires=%s&token=hashedToken', $expires)];
+
+        if (method_exists($this->mockSigner, 'verify')) {
+            // signers that can tell an expired link from a tampered one receive the expiry
+            $expectedSignArgs[] = $expires;
+        }
+
         $this->mockSigner
             ->expects($this->once())
             ->method('sign')
-            ->with(\sprintf('/verify?expires=%s&token=hashedToken', $expires))
+            ->with(...$expectedSignArgs)
             ->willReturn($signedPath)
         ;
 
@@ -148,12 +165,7 @@ final class VerifyEmailHelperTest extends TestCase
     {
         $signedUrl = '/verify?expires=1&signature=1234%token=xyz';
 
-        $this->mockSigner
-            ->expects($this->once())
-            ->method('check')
-            ->with($signedUrl)
-            ->willReturn(false)
-        ;
+        $this->expectSignatureCheck('check', $signedUrl, false);
 
         $this->mockQueryUtility
             ->expects($this->never())
@@ -177,6 +189,44 @@ final class VerifyEmailHelperTest extends TestCase
         $helper->validateEmailConfirmation($signedUrl, '1234', 'jr@rushlow.dev');
     }
 
+    /**
+     * The signer reports an expired URI as expired (http-foundation 7.3+): the helper has to keep
+     * that meaning instead of turning it into an invalid signature.
+     *
+     * @group legacy
+     */
+    public function testExpiredSignatureReportedByTheSignerIsRethrownAsExpired(): void
+    {
+        /** @legacy - Remove conditional in 2.0 */
+        if (!method_exists($this->mockSigner, 'verify')) {
+            $this->markTestSkipped('Requires symfony/http-foundation 7.3+');
+        }
+
+        $signedUrl = '/verify?expires=1&signature=1234&token=xyz';
+
+        $this->mockSigner
+            ->expects($this->once())
+            ->method('verify')
+            ->with($signedUrl)
+            ->willThrowException(new ExpiredSignedUriException())
+        ;
+
+        $this->mockQueryUtility
+            ->expects($this->never())
+            ->method('getExpiryTimestamp')
+        ;
+
+        $this->tokenGenerator
+            ->expects($this->never())
+            ->method('createToken')
+        ;
+
+        $this->expectException(ExpiredSignatureException::class);
+
+        $helper = $this->getHelper();
+        $helper->validateEmailConfirmation($signedUrl, '1234', 'jr@rushlow.dev');
+    }
+
     public function testValidationFromRequestKeepsTheBaseUrlWhenSignedWithoutHost(): void
     {
         /** @legacy - Remove conditional in 2.0 */
@@ -190,12 +240,7 @@ final class VerifyEmailHelperTest extends TestCase
         ]);
 
         // the generated path includes the base url, so the check has to keep it.
-        $this->mockSigner
-            ->expects($this->once())
-            ->method('check')
-            ->with('/index.php/verify?expires=1&signature=1234&token=xyz')
-            ->willReturn(false)
-        ;
+        $this->expectSignatureCheck('check', '/index.php/verify?expires=1&signature=1234&token=xyz', false);
 
         $helper = $this->getHelper(signWithoutHost: true);
 
@@ -214,12 +259,7 @@ final class VerifyEmailHelperTest extends TestCase
         $path = '/verify?expires=1&signature=1234&token=xyz';
 
         // Not checkRequest(): that would rebuild the absolute URI the signature was never made over.
-        $this->mockSigner
-            ->expects($this->once())
-            ->method('check')
-            ->with($path)
-            ->willReturn(false)
-        ;
+        $this->expectSignatureCheck('check', $path, false);
 
         $this->mockSigner
             ->expects($this->never())
@@ -244,11 +284,7 @@ final class VerifyEmailHelperTest extends TestCase
         $timestamp = (new \DateTimeImmutable('-1 seconds'))->getTimestamp();
         $signedUrl = '/?expires='.$timestamp;
 
-        $this->mockSigner
-            ->expects($this->once())
-            ->method('check')
-            ->willReturn(true)
-        ;
+        $this->expectSignatureCheck('check', $signedUrl, true);
 
         $this->mockQueryUtility
             ->expects($this->once())
@@ -268,12 +304,7 @@ final class VerifyEmailHelperTest extends TestCase
     {
         $signedUrl = '/verify?token=badToken';
 
-        $this->mockSigner
-            ->expects($this->once())
-            ->method('check')
-            ->with($signedUrl)
-            ->willReturn(true)
-        ;
+        $this->expectSignatureCheck('check', $signedUrl, true);
 
         $this->mockQueryUtility
             ->expects($this->once())
@@ -311,12 +342,7 @@ final class VerifyEmailHelperTest extends TestCase
 
         $request = Request::create('/verify?expires=1&signature=1234%token=xyz');
 
-        $this->mockSigner
-            ->expects($this->once())
-            ->method('checkRequest')
-            ->with($request)
-            ->willReturn(false)
-        ;
+        $this->expectSignatureCheck('checkRequest', $request, false);
 
         $this->tokenGenerator
             ->expects($this->never())
@@ -342,12 +368,7 @@ final class VerifyEmailHelperTest extends TestCase
 
         $request = Request::create($signedUrl);
 
-        $this->mockSigner
-            ->expects($this->once())
-            ->method('checkRequest')
-            ->with($request)
-            ->willReturn(true)
-        ;
+        $this->expectSignatureCheck('checkRequest', $request, true);
 
         $this->expectException(ExpiredSignatureException::class);
 
@@ -364,12 +385,7 @@ final class VerifyEmailHelperTest extends TestCase
 
         $request = Request::create('/verify?expires=99999999999999&token=badToken');
 
-        $this->mockSigner
-            ->expects($this->once())
-            ->method('checkRequest')
-            ->with($request)
-            ->willReturn(true)
-        ;
+        $this->expectSignatureCheck('checkRequest', $request, true);
 
         $this->tokenGenerator
             ->expects($this->once())
@@ -382,6 +398,34 @@ final class VerifyEmailHelperTest extends TestCase
 
         $helper = $this->getHelper();
         $helper->validateEmailConfirmationFromRequest($request, '1234', 'jr@rushlow.dev');
+    }
+
+    /**
+     * Expects the signature check the helper performs: verify() with modern signers (http-foundation
+     * 7.3+), the boolean check()/checkRequest() methods with the ones that predate it.
+     */
+    private function expectSignatureCheck(string $legacyMethod, Request|string $uri, bool $valid): void
+    {
+        if (method_exists($this->mockSigner, 'verify')) {
+            $expectation = $this->mockSigner
+                ->expects($this->once())
+                ->method('verify')
+                ->with($uri)
+            ;
+
+            if (!$valid) {
+                $expectation->willThrowException(new UnverifiedSignedUriException());
+            }
+
+            return;
+        }
+
+        $this->mockSigner
+            ->expects($this->once())
+            ->method($legacyMethod)
+            ->with($uri)
+            ->willReturn($valid)
+        ;
     }
 
     private function getHelper(bool $signWithoutHost = false): VerifyEmailHelperInterface

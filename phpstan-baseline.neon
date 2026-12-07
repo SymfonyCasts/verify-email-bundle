@@ -82,7 +82,7 @@ parameters:
 
 		-
 			message: "#^Call to method sign\\(\\) on an unknown class Symfony\\\\Component\\\\HttpKernel\\\\UriSigner\\.$#"
-			count: 3
+			count: 4
 			path: tests/AcceptanceTests/VerifyEmailAcceptanceTest.php
 
 		-
@@ -187,11 +187,6 @@ parameters:
 
 		-
 			message: "#^Property SymfonyCasts\\\\Bundle\\\\VerifyEmail\\\\Tests\\\\UnitTests\\\\VerifyEmailHelperTest\\:\\:\\$mockRouter has no type specified\\.$#"
-			count: 1
-			path: tests/UnitTests/VerifyEmailHelperTest.php
-
-		-
-			message: "#^Property SymfonyCasts\\\\Bundle\\\\VerifyEmail\\\\Tests\\\\UnitTests\\\\VerifyEmailHelperTest\\:\\:\\$mockSigner has no type specified\\.$#"
 			count: 1
 			path: tests/UnitTests/VerifyEmailHelperTest.php
 
